@@ -32,7 +32,7 @@ dist/worldthread-core/
 │  ├─ dice.mjs
 │  ├─ dice.py                      # 與 dice.mjs 輸出契約相同的 Python 對等實作
 │  ├─ dice.fixtures.jsonl          # 雙工具共用的黃金行契約夾具（CI 契約測試）
-│  ├─ healthcheck.mjs
+│  ├─ healthcheck.mjs              # 狀態健檢：可解析性＋私有識別字串（內容與檔名）＋前線 id／name 跨檔比對＋環境資訊 warning
 │  ├─ healthcheck.py               # 與 healthcheck.mjs 輸出契約相同的狀態健檢對等實作
 │  ├─ healthcheck.fixtures.jsonl   # 雙工具共用的健檢契約夾具（CI 契約測試）
 │  └─ convert-rulebook-prompt.md
