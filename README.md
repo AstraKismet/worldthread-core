@@ -82,6 +82,9 @@ CI（封裝驗證與擲骰工具契約測試）在 Pull Request 與推送 `main`
 │  ├─ game/private/director/                  # 僅主持人可讀的祕密與前線
 │  ├─ game/templates/                         # 可複製的狀態與說書人設定
 │  └─ examples/                               # 範例回合
+├─ docs/                                      # 開發側 on-demand 文件（非發行內容）
+│  ├─ handoff-system.md                       # 工作包交棒制度的完整指南與移植手冊
+│  └─ gotchas.md                              # 環境與工具踩坑、播測稽核方法論
 ├─ scripts/verify-package.ps1                 # 封裝驗證腳本（CI 同款）
 ├─ .github/workflows/                         # CI 與 tag 發行流程
 ├─ AGENTS.md / CLAUDE.md                      # 開發代理入口

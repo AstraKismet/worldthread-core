@@ -2,7 +2,9 @@
 
 > **本檔定位**：handoff 工作包系統的完整教學、設計理據與可攜移植底稿。**版控內權威規則以 `AGENTS.md`〈Handoff 工作包〉節為準**（該節精簡、always-load）；本檔提供該節的展開、理據與移植 checklist，屬 on-demand 參考——衝突時以 `AGENTS.md` 節優先。
 >
-> **可攜性**：本檔即對外移植源——要把本系統帶到其他專案，複製本檔為底稿、依 §8 checklist 調整即可。
+> **可攜性**：本檔是**本專案的版本**，可作為移植底稿——複製後依 §8 checklist 調整。⚠ 同一系統在其他專案另有**演化更前面的分支版本**（已含認領機制與入口 stub 的明文條款），移植前應先比對最新者，不要預設本檔即最新。
+>
+> ⚠ **§7 的落點清單含本專案專屬檔名**（`docs/gotchas.md`／交接檔／各工具命名空間）；移植時依 §8 步驟 2 換成目標專案的對應落點，**分級架構才是可攜的部分**。
 >
 > 來源：worldthread-journal `handoff/HANDOFF-SYSTEM-GUIDE.md`（Celurion 起源）＋本專案 2026-07-21 導入 ceremony 定案（①A′ 規範拆兩層／②A 主題式精簡／③A 敘事檔拆分／④A 可認領可完成交付）。
 
@@ -107,11 +109,13 @@ blocked-cleared: []      # 已清除的阻塞（附清除日期），供稽核
 
 - **協定行為** → `dist/worldthread-core/protocol/` 條文（發行後唯一能改主持行為處）。
 - **架構／契約決策、開發慣例** → `AGENTS.md`（升格為常駐規範者）或 `docs/`。
-- **跨 session 狀態／進度快照** → 敘事交接檔 `WORLDTHREAD-HANDOFF.local.md`（本機、不入庫）。③A 定案：敘事檔留脈絡／狀態／慣例／檔案清單，**不再維護任務佇列**。
+- **環境踩坑／方法論教訓** → `docs/gotchas.md`（版控、工具中立）；僅對單一 AI 工具成立者 → 該工具的命名空間（Claude Code ＝ `.claude/rules/`）。
+- **跨 session 狀態／進度快照** → 交接檔 `WORLDTHREAD-HANDOFF.local.md`（本機、不入庫）。③A 定案：不再維護任務佇列。**2026-08-14 使用者定案再收斂**：該檔退成**開工入口 stub**，只留〈落點地圖〉與當前狀態指標；慣例本身已分流至 `AGENTS.md`／`docs/gotchas.md`／`.claude/rules/`，**不在該檔留第二份記帳**。
 - **durable 事實** → AI memory（一事實一檔）。
-- **驗證留痕** → commit message body（🔴 **不落會被刪的包內**：對抗審查三份 verdict＋單一最重要 finding 一律寫入該輪實作 commit）。
+- **驗證留痕** → commit message body（🔴 **不落會被刪的包內**：對抗審查三份 verdict＋單一最重要 finding 一律寫入該輪實作 commit）。**該輪沒有任何版控改動時**沒有 commit 可寫 → 仍須留痕，落點為該工具體系於自身命名空間定義的兩處本機工作紀錄。**權威條文見 `AGENTS.md`〈留痕不落刪檔包〉**（本檔不重述判準）。
 - **git**：`handoff/` 全目錄 gitignore；工作產出照專案常規 commit（里程碑式）；包的刪除不留 git 痕跡——這是特性不是缺陷（佇列狀態不值得版控，規範與定案才值得）。
-- **session-handoff skill／dev-rituals**：③A 定案下 skill 職能不變（仍更新敘事檔），`dev-rituals.config.json` 的 `handoffFile` 仍指向敘事檔；skill 只更新敘事檔的脈絡／狀態、**不重建佇列**。⚠ 若未來改走「整併退場」（③B、須改 skill target）須另出具給其他用同 skill 專案的遷移指示文件。
+- **session-handoff skill／dev-rituals**：🔴 **2026-08-14 更正——本項原本的敘述與 skill 實際行為不符。** 原文稱「skill 職能不變（**仍更新敘事檔**）」「改走整併退場**須改 skill target**、須另出具給其他用同 skill 專案的遷移指示文件」，實查皆不成立：該 skill 是 **config-driven**——`dev-rituals.config.json` 的 **`handoffDir` 有值即走工作包制，此制下 skill 不新增、不替換、不刪除任何交棒檔**，`handoffFile` 只在**沒有** `handoffDir` 時才用來判定 legacy 單檔制。本專案 `handoffDir` 有值，**故 skill 早已不碰交接檔**；skill 另已內建退場機制（`handoffFile` 值以 `DEPRECATED` 開頭＝視同無值）。
+  ⇒ **退場不需要改 skill，也不需要另出具遷移指示文件**——原義務的前提消失，予以解除。交接檔退成 stub 後，skill 行為完全不變。
 - **降級產出 registry**：`DEGRADED-DESIGN-REGISTRY.local.md` 結構上即一個包佇列，屬本系統首批遷移對象之一。
 - **未來遷移 issue 系統**：frontmatter 即 issue 欄位對映（title／labels／milestone／blocked-by→依賴）；屆時「建包」→開 issue、「刪包」→關 issue，模板與生命週期不變。
 
@@ -120,7 +124,7 @@ blocked-cleared: []      # 已清除的阻塞（附清除日期），供稽核
 1. 建 `handoff/` 目錄結構（§2；依專案節奏調整資料夾與 id 段）＋`.gitignore` 加 `handoff/`。
 2. 把權威規則寫進目標專案的 agent 入口檔（本專案＝`AGENTS.md`〈Handoff 工作包〉節）——**規則必須在版控內**；完整指南（本檔）複製一份到目標專案的版控 `docs/`。
 3. 長期記憶／onboarding 加一行：「工作排程一律看 `handoff/`；取包規則見 `AGENTS.md`〈Handoff 工作包〉」。
-4. 盤點既有待辦（issue／TODO／舊 plan／敘事檔佇列）→逐項轉包：近期完整 distill、遠期指標＋摘要；舊佇列轉完即移除。
+4. 盤點既有待辦（issue／TODO／舊 plan／舊單檔交接檔的佇列）→逐項轉包：近期完整 distill、遠期指標＋摘要；舊佇列轉完即移除。
 5. 定義該專案的 **labels 池**與（若多 agent 平行）**共享接縫清單**——「單點所有權、兩個 lane 不同時碰同一接縫」寫進規範。
 6. 第一次運行驗證：跑一輪「取下一個可執行 handoff→認領→完成→刪檔→寫下一包」全循環，確認 `blocked-by` 解鎖語意被正確執行。
 
@@ -140,4 +144,4 @@ blocked-cleared: []      # 已清除的阻塞（附清除日期），供稽核
 - **共享接縫**（單點所有權、平行 lane 不同時碰；**單檔改一律主迴圈 surgical 手做**）：`dist/…/protocol/*.md`（PLAYBOOK／DATA-SCHEMA 等契約條文）｜`dist/…/template.json`（版本單一來源）｜`scripts/verify-package.ps1`｜`dist/…/tools/healthcheck.{mjs,py}`＋`healthcheck.fixtures.jsonl`（雙實作 mjs/py 必同輪同步）｜`scripts/test-dice-contract.ps1`／`test-healthcheck-contract.ps1`｜`PROJECT-DESIGN.md`／`PROJECT-PLAN.md`｜`AGENTS.md`。
 - **驗收接合**：機械驗證（`verify-package`／CI／契約測試綠）**≠ 驗收**；`acceptance:self-station` 包須 user 明確表態才可刪；PLAN 勾選以 user 驗收為準（AI 不自行勾銷）。
 - **隱私紅線**：包內若列真實路徑／識別碼／外部戰役資料僅供本機操作，**不得沿用進任何入庫檔案（含 commit message、程式註解）或對外發布物**（`AGENTS.md` 紅線 1、3）。
-- **對抗審查**：涉版控／協定／腳本的包，每輪實作後照 `.claude/rules/claude-workflow.md`〈對抗審查格式〉發三 lens、主迴圈採納修正後重親驗；verdict 進 commit message。
+- **對抗審查**：涉版控／協定／腳本的包，每輪實作後照 `.claude/rules/claude-workflow.md`〈對抗審查格式〉發三 lens、主迴圈採納修正後重親驗；verdict 進 commit message（**零版控改動的輪次改存兩處本機檔**，見 §7）。

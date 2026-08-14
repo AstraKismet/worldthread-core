@@ -85,6 +85,7 @@ task brief 固定格式，必須 distill：
 - 主迴圈採納 BLOCKER／MAJOR（＋值得的 MINOR）→ 修 → 重親驗。
 - **reviewer 指控主迴圈的驗證不實時，主迴圈必須自己重跑該驗證**，不得以「已核對過」帶過（2026-07-28 實例：BLOCKER 成立）。
 - 涉 handoff 工作包者：三份 verdict＋單一最重要 finding **另須寫入該輪實作 commit 的 message body**（包完成即刪、留痕不落刪檔包）——見 `AGENTS.md`〈Handoff 工作包〉。
+  **該輪沒有任何版控改動時**沒有 commit 可寫 → 仍須留痕。**權威條文見 `AGENTS.md`〈留痕不落刪檔包〉**（本檔不重述其判準，避免第二份記帳）；**本 repo 的 Claude Code 兩處落點＝** `DEGRADED-DESIGN-REGISTRY.local.md` 的對應輪次節 ＋ `WORLDTHREAD-HANDOFF.local.md`〈對抗審查留痕〉。
 
 ## 驗收紀律（集中驗收與人工測試）
 
@@ -93,19 +94,38 @@ task brief 固定格式，必須 distill：
 - **機械驗證通過≠驗收**：verify-package 綠、CI 綠只代表封裝與格式合法，不代表主持行為正確；協定行為驗證累積至 playground 實測清單，由使用者擇期批次回收。
 - **AI 不自行宣稱驗收通過、不自行勾銷**：`PROJECT-PLAN.md` 勾選與 handoff「已完成」判定，以使用者驗收為準。
 
+## 決策工具選用（2026-08-14 使用者定案）
+
+把一批未定案項送到使用者面前時，形式二擇一。**判準是題與題之間的關係，不是題數本身**：
+
+- **互鎖題多、且不宜逐題往返** → **一次性離線作答的決策看板**：把整批題面、選項集、cons-mitigation 與 ★ 建議做成單一可離線閱讀的產物，使用者一次答完再回報。看板**用畢即刪**，定案另落正式落點——看板本身不得成為第二份記帳。
+- **少量、彼此獨立的題** → **互動式逐題問答**，當場定案。
+- 兩種形式都**不得由 AI 代為定案**（`AGENTS.md`〈決策紀律〉）；選項集若殘缺，定案就建立在殘缺基礎上且事後看不出來（見〈降級產出 registry〉）。
+
+⚠ **本節刻意不寫死題數門檻，也不寫死工具名稱**：具體工具（decision-board／AskUserQuestion 等）與其適用題數是**本機 skill 資產的性質**，會隨 skill 換版而變，且 fork 本 repo 的人不會有那些 skill。看板放哪、要不要附回報鈕之類的**操作細節**屬本機事項，不入版控。
+⚠ **本節的判準本身其實是工具中立的**，置於本檔僅因可選的工具與操作細節屬本機資產；若日後其他代理也需要遵循，應把上列三條 bullet 上移至 `AGENTS.md`〈決策紀律〉、本節只留操作面。
+
 ## 輪次回報格式（2026-08-12 使用者定案）
 
 一輪實作完成、或 handoff 工作包告一段落時的回報，除既有內容（做了什麼／驗證實況／三 lens verdict）之外，**結尾一律固定追加下列兩節**。缺任一節即為回報不完整。
 
 1. **未完成事項**：逐項列出仍待處理者，每項標明**責任方**（`使用者定案`／`AI 待做`／`外部條件`）與**阻塞關係**。**「刻意不做」的項目也必須列出並附理由**——沒列出來的，等同宣稱「沒有了」。
-2. **是否換 session**：給**明確判斷**（要／不要）＋理由（剩餘工作是否依賴本 session 才有的脈絡、脈絡累積量、下一步是否為新主題）。判斷為「要」時**不得只給建議**，須當場執行換 session 協助：更新 `WORLDTHREAD-HANDOFF.local.md` 的脈絡與狀態、distill durable memory、並給出下一個 session 可直接貼上的起手提示詞（流程見 `session-handoff` skill）。判斷為「不要」時，須寫明**要到什麼條件才換**。
+2. **是否換 session**：給**明確判斷**（要／不要）＋理由（剩餘工作是否依賴本 session 才有的脈絡、脈絡累積量、下一步是否為新主題）。判斷為「要」時**不得只給建議**，須當場執行換 session 協助：更新 `WORLDTHREAD-HANDOFF.local.md` 的**〈當前狀態〉指標**（🔴 該檔為**開工入口 stub**，只放落點地圖與狀態指標——**不得寫入脈絡敘事、佇列或慣例**，見 `AGENTS.md`〈交接與任務佇列〉）、distill durable memory、並給出下一個 session 可直接貼上的起手提示詞（流程見 `session-handoff` skill）。判斷為「不要」時，須寫明**要到什麼條件才換**。
 
 **理由（使用者原話要旨）**：沒有這兩節，使用者無從得知還需要檢查與決策哪些項目，必然要再問一輪。這是回報的**完成條件**，不是可選的附加段落。
 
 ## Workflow script 撰寫坑
 
+- **輸入一律內聯為常數**：`args` 傳複雜結構會失真（實例：陣列到 script 端變成非陣列，`.filter`／`.map` 直接拋錯）。要參數化就把值寫進 script 本體。
 - template literal 內反引號會提早終止字串 → 改 `array.join('\n')`＋單引號；launch 前自掃反引號。
 - 禁 TS 語法；meta 純字面（無變數／呼叫）；無 Date.now／Math.random／argless new Date。
+
+## Claude Code 專屬的環境事實
+
+工具中立的環境與工具踩坑（搜尋工具遵守 `.gitignore`、雜湊兩種量法、播測稽核方法論等）**不在本檔**——見 `docs/gotchas.md`（版控、工具中立）。本節只放**僅對 Claude Code 成立**、放進 `AGENTS.md` 會誤導其他代理的事：
+
+- **memory 檔的 frontmatter 會被系統增欄**（`modified`、`originSessionId` 等）。Edit 前先重讀該檔，否則 old_string 比對必然失敗。
+- **部分 session 型態下，tool call 之間輸出的文字可能不會送達使用者**。實質溝通一律放**最終回覆**，不要指望夾在工具呼叫之間的說明被看到；需要使用者當場選擇時，把資訊嵌進提問本身。
 
 ## Lane 平行
 
@@ -113,4 +133,5 @@ task brief 固定格式，必須 distill：
 
 ## 本 repo 的 dev-rituals 設定
 
-`.claude/dev-rituals.config.json` 為最小導入（handoffFile、memoryRoot），含本機絕對路徑故被 `.gitignore` 排除——換機器時依 dev-rituals schema 重建即可。plan 文件維持單一 `PROJECT-PLAN.md` 慣例，未導入 plansDir 多檔結構（2026-07-14 定案，日後可另行升級）。
+`.claude/dev-rituals.config.json` 為**三欄導入**（`handoffDir`／`handoffFile`／`memoryRoot`），含本機絕對路徑故被 `.gitignore` 排除——換機器時依 dev-rituals schema 重建。
+🔴 **`handoffDir` 必須有值（本 repo ＝ `handoff`），重建時不得漏**：`session-handoff` skill 以它判制式——有值＝工作包制，skill **不寫任何交棒檔**；一旦缺它，skill 會回退 legacy 單檔制並**整份替換** `handoffFile` 所指的檔案，而該檔現為開工入口 stub、明令任何工具不得整份替換。漏一欄即等於親手觸發一次資料遺失。plan 文件維持單一 `PROJECT-PLAN.md` 慣例，未導入 plansDir 多檔結構（2026-07-14 定案，日後可另行升級）。
