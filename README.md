@@ -75,7 +75,8 @@ CI（封裝驗證與擲骰工具契約測試）在 Pull Request 與推送 `main`
 │  ├─ LICENSE                                 # MIT 授權（框架與原創範例）
 │  ├─ THIRD-PARTY-NOTICES.md                  # 隨附第三方素材（Fate）授權標示
 │  ├─ template.json                           # 唯一公開版本來源
-│  ├─ protocol/                               # 平台中立的主持與資料協定
+│  ├─ template-paths.json                     # 升級用路徑分類；由 verify-package 從檔案樹產生，勿手改
+│  ├─ protocol/                               # 平台中立的主持與資料協定（含 UPGRADE.md 換版程序）
 │  ├─ tools/                                  # 玩家工具（擲骰、規則書轉檔提示詞）
 │  ├─ extras/                                 # 規則範例庫（Fate 中英四套＋Toolkit 設計參考）
 │  ├─ game/reference/                         # 原始規則、世界與範例素材
@@ -102,6 +103,14 @@ CI（封裝驗證與擲骰工具契約測試）在 Pull Request 與推送 `main`
 ```powershell
 ./scripts/verify-package.ps1 -OutputDirectory artifacts
 ```
+
+**新增或刪除 `dist/` 內的檔案時**，升級用的路徑清單 `template-paths.json` 會與檔案樹不符而驗證失敗。以同一支腳本重新產生，不要手改該檔：
+
+```powershell
+./scripts/verify-package.ps1 -OutputDirectory artifacts -UpdateTemplatePaths
+```
+
+新檔若落在 `game/`（`game/templates/` 除外），腳本會另外停下來要求你先決定它屬範本本體還是玩家素材——那道斷言是升級機制與玩家資料之間的最後一道防線。
 
 提交前也應確認發行目錄只含可公開分發的內容：
 

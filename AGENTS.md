@@ -29,7 +29,10 @@ Worldthread（織世）是一個**平台中立的單人 TRPG 範本**：使用�
 ## 驗證
 
 - 本機完整驗證：`./scripts/verify-package.ps1 -OutputDirectory artifacts`（**PowerShell 實作已定案維持**，非待議事項；與 Windows PowerShell 5 相容，CI 用 pwsh 執行同一腳本）。改動 `dist/` 內任何內容後必跑。
-- 驗證涵蓋：SemVer、必要結構、UTF-8／JSON、Markdown 本地連結、禁止項（狀態／快取／音檔／金鑰樣式），並試建 ZIP。
+- 驗證涵蓋：SemVer、必要結構、UTF-8／JSON、Markdown 本地連結、禁止項（狀態／快取／音檔／金鑰樣式）、升級用路徑清單 `template-paths.json` 與檔案樹一致（含 retire 清單合法性、巢狀發行包殘留），並試建 ZIP。
+- **增刪 `dist/` 內檔案時**：`template-paths.json` 的 `template_paths` 以 `./scripts/verify-package.ps1 -UpdateTemplatePaths` 重新產生，**不得手改**（它是升級機制的權威清單，手抄必漂移）。新檔落在 `game/`（`game/templates/` 除外）時，腳本會停下要求先決定它屬本體或玩家素材——該斷言的硬編碼清單在腳本內，搬動範例素材的變更須同輪更新。
+- 🔴 **刪除隨包本體檔時另須手寫 `retired_paths`**：那是全檔**唯一**須人工登錄的欄位（發行包內無從得知上一版出貨了什麼，無法機械推導），格式 `{"path": …, "removed_in": …}`。**沒有任何機械檢查會提醒你漏登**——漏登的後果是舊條文殘留在玩家資料夾裡。`retired_paths` 不得指向 `game/` 底下任何路徑（含 `game/templates/`），腳本會擋。
+- `dist/…/template-paths.json` **刻意不列入〈Handoff 工作包〉的共享接縫清單**：它是衍生檔，平行 lane 撞到時一律以 `-UpdateTemplatePaths` 重生成解決，不做人工 merge。
 - 產出的 `artifacts/` 已被 `.gitignore` 排除，不要提交。
 - 🔴 **稽核誠實（防假綠，四條硬性）**：①既定的稽核方法**必須套用到該輪的每一個 run**，只做部分就下肯定結論＝假綠 ②**單臂實測只能跨輪比較**，要證明「條文改變了行為」仍須同日對照組 ③判斷「何時發生」用目錄 mtime 與逐回合快照，**產物自身的時間戳不可作為稽核證據**（那是被測對象自己填的值）④**受測 AI 自列的清單不能當盲點清單**。展開說明與實例見 `docs/gotchas.md`〈播測與稽核方法論〉。
 - **環境與工具踩坑**（不影響協定，但會讓盤點靜默漏檔、讓雜湊比對得到錯的值）＝`docs/gotchas.md`（版控、on-demand）。做**盤點、雜湊比對、播測稽核**這三類工作前**必讀**。

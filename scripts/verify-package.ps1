@@ -1,7 +1,10 @@
 [CmdletBinding()]
 param(
     [string]$PackagePath = 'dist/worldthread-core',
-    [string]$OutputDirectory = 'artifacts'
+    [string]$OutputDirectory = 'artifacts',
+    # Regenerate template-paths.json from the shipped tree instead of only
+    # checking it. See the template path manifest section below.
+    [switch]$UpdateTemplatePaths
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,10 +53,11 @@ if ($manifest.name -ne $expectedName) {
 }
 
 @(
-    'README.md', 'AGENTS.md', 'CLAUDE.md', 'LICENSE', 'template.json', 'ADDING-RULEBOOKS.md',
+    'README.md', 'AGENTS.md', 'CLAUDE.md', 'LICENSE', 'template.json', 'template-paths.json',
+    'ADDING-RULEBOOKS.md',
     'THIRD-PARTY-NOTICES.md', 'game/session-brief.md', 'extras/README.md',
     'protocol/PLAYBOOK.md', 'protocol/DATA-SCHEMA.md',
-    'protocol/RAG-PROTOCOL.md', 'protocol/VOICE-PROTOCOL.md',
+    'protocol/RAG-PROTOCOL.md', 'protocol/VOICE-PROTOCOL.md', 'protocol/UPGRADE.md',
     'protocol/adapters/FILE-WORKSPACE.md',
     'game/templates/narrators/gentle-guide.md',
     'game/templates/narrators/balanced-weaver.md',
@@ -143,6 +147,210 @@ foreach ($front in $frontFiles) {
     if ([string]$frontJson.id -cne $stem) {
         throw "Sample front id must equal its file name stem: $($front.Name) declares id '$($frontJson.id)'"
     }
+}
+
+# Template path manifest -- see protocol/UPGRADE.md.
+#
+# `template-paths.json` tells an upgrading host AI which shipped paths are template
+# body (safe to overwrite) and which belong to the player's campaign (never touch).
+# `template_paths` is DERIVED from the shipped tree, never hand-copied: a
+# hand-maintained list of this length drifts, and a drifted list either strands a
+# stale protocol file or -- far worse -- overwrites the player's data. Run with
+# -UpdateTemplatePaths to regenerate after adding or removing a shipped file.
+#
+# `retired_paths` is the one field that cannot be derived (nothing in an extracted
+# package knows what a previous version shipped), so it IS hand-written -- the sole
+# exception to "never hand-edit this file", recorded in AGENTS.md under Verification.
+# There is no mechanical check that a deletion was registered; forgetting one strands
+# a stale file, which is the benign direction.
+#
+# Classification: everything matching `never_touch` is the player's, except what
+# `template_exceptions` carves back out; everything else is template body.
+#
+# ORDER MATTERS below: every guard that can reject the tree runs BEFORE the
+# -UpdateTemplatePaths writer, so a rejected run never leaves a regenerated manifest
+# on disk. An earlier revision wrote first and checked after, which meant a failing
+# run could leave behind a manifest listing the player's own files as overwritable.
+function Test-RelativePathPrefix([string]$Relative, [string[]]$Prefixes) {
+    foreach ($prefix in $Prefixes) {
+        if ($prefix.EndsWith('/')) {
+            if ($Relative.StartsWith($prefix, [System.StringComparison]::Ordinal)) { return $true }
+        } elseif ($Relative -ceq $prefix) {
+            return $true
+        }
+    }
+    return $false
+}
+
+$templatePathsRelative = 'template-paths.json'
+$templatePathsFile = Join-Path $PackagePath $templatePathsRelative
+# No dedicated parse guard here: the JSON loop above already parsed every .json in
+# the package, so a malformed manifest has thrown before reaching this line.
+$templatePathsDoc = Read-Utf8Strict $templatePathsFile | ConvertFrom-Json
+
+# A host AI follows these strings literally against its own file system, and the
+# manifest writer below emits them into JSON without escaping. Both rely on every
+# string being a plain relative path.
+$plainRelativePath = '^[A-Za-z0-9][A-Za-z0-9._/-]*$'
+function Assert-PlainRelativePath([string]$Value, [string]$Label) {
+    if ($Value -notmatch $plainRelativePath -or $Value -match '(^|/)\.\.(/|$)') {
+        throw "${Label} is not a plain relative path: $Value"
+    }
+}
+
+$neverTouch = @($templatePathsDoc.never_touch)
+$templateExceptions = @($templatePathsDoc.template_exceptions)
+if ($neverTouch.Count -eq 0) {
+    throw "$templatePathsRelative must declare a non-empty never_touch list."
+}
+foreach ($prefix in $neverTouch) { Assert-PlainRelativePath ([string]$prefix) 'never_touch entry' }
+foreach ($prefix in $templateExceptions) { Assert-PlainRelativePath ([string]$prefix) 'template_exceptions entry' }
+
+# Relative, forward-slash paths of everything the package actually ships.
+$shippedPaths = @($files | ForEach-Object {
+    ($_.FullName.Substring($PackagePath.Length).TrimStart('\', '/')) -replace '\\', '/'
+})
+
+# First guard, deliberately: an upgrade unpacks a second copy of the package next to
+# the campaign folder, and packaging from a tree where one was dropped inside would
+# ship the template twice and hand the host two competing copies of every protocol
+# file. Any nested copy also drags unlisted paths in, so the manifest comparison
+# below would otherwise fire first and send the developer off to regenerate -- which
+# would bake the nested copy into the manifest instead of reporting it.
+foreach ($directory in Get-ChildItem -LiteralPath $PackagePath -Recurse -Directory) {
+    if (Test-Path -LiteralPath (Join-Path $directory.FullName 'template.json') -PathType Leaf) {
+        $nested = ($directory.FullName.Substring($PackagePath.Length).TrimStart('\', '/')) -replace '\\', '/'
+        throw "Package must not contain a nested package (template.json found in: $nested)"
+    }
+}
+
+$expectedTemplatePaths = [System.Collections.Generic.List[string]]::new()
+$shippedUserDomain = [System.Collections.Generic.List[string]]::new()
+foreach ($relative in $shippedPaths) {
+    if ((Test-RelativePathPrefix $relative $neverTouch) -and
+        -not (Test-RelativePathPrefix $relative $templateExceptions)) {
+        $shippedUserDomain.Add($relative)
+    } else {
+        $expectedTemplatePaths.Add($relative)
+    }
+}
+# Ordinal, not Sort-Object: Sort-Object compares using the current culture, so the
+# committed order would depend on whose machine produced it (zh-TW here, invariant
+# in CI) and CI would go red on a file nobody touched.
+$expectedTemplatePaths.Sort([System.StringComparer]::Ordinal)
+$shippedUserDomain.Sort([System.StringComparer]::Ordinal)
+$expectedTemplatePathArray = $expectedTemplatePaths.ToArray()
+
+# Shipped paths come from Get-ChildItem, so the traversal half of this check cannot
+# fire here -- it is the character class that does the work (spaces, CJK file names).
+# Traversal is a live risk only for the hand-written retired_paths below.
+foreach ($relative in $expectedTemplatePathArray) {
+    Assert-PlainRelativePath $relative 'Shipped path'
+}
+
+# The shipped files that sit in the player's half of the tree. Hard-coded on
+# purpose: this list is the last thing standing between the upgrade mechanism and
+# a player's edited copy of a shipped file, and no derived check can notice that a
+# newly shipped file is one players are told to edit. A new file landing here stops
+# the build until someone decides -- consciously -- which half it belongs to.
+# A10 (HANDOFF-103) relocates the sample campaign out of `game/`; it must update
+# this list in the same change as the required-file list above.
+$expectedShippedUserDomain = @(
+    'game/private/director/campaign-arc.md',
+    'game/private/director/fronts/echo-weaver.json',
+    'game/private/director/hook-market.md',
+    'game/reference/characters/lin-yao.md',
+    'game/reference/rules/lightweight-rulings.md',
+    'game/reference/scenarios/fog-ferry-opening.md',
+    'game/reference/setting/fog-ferry.md',
+    'game/session-brief.md'
+)
+if (($shippedUserDomain.ToArray() -join "`n") -cne ($expectedShippedUserDomain -join "`n")) {
+    throw ("Shipped files in the player's half of the tree changed. Expected: " +
+        ($expectedShippedUserDomain -join ', ') + '. Found: ' + ($shippedUserDomain.ToArray() -join ', ') +
+        '. Decide whether each new file is template body or player material, then update this list.')
+}
+
+$retiredEntries = @($templatePathsDoc.retired_paths)
+foreach ($retired in $retiredEntries) {
+    $retiredPath = [string]$retired.path
+    $retiredIn = [string]$retired.removed_in
+    if ([string]::IsNullOrWhiteSpace($retiredPath) -or [string]::IsNullOrWhiteSpace($retiredIn)) {
+        throw "$templatePathsRelative retired_paths entries need both 'path' and 'removed_in'."
+    }
+    Assert-PlainRelativePath $retiredPath 'Retired path'
+    if ($retiredIn -notmatch $semVer) {
+        throw "Retired path removed_in must be SemVer: $retiredPath declares '$retiredIn'"
+    }
+    # A path listed as retired but still shipped would have the host delete a file
+    # the same run just copied in.
+    if ($shippedPaths -ccontains $retiredPath) {
+        throw "Retired path is still shipped: $retiredPath"
+    }
+    # Retirement is the one deleting step of an upgrade. It is barred from the whole
+    # of never_touch INCLUDING the template_exceptions carve-out: `game/templates/`
+    # is template body, but it is also where players are told to save their own
+    # narrator styles, and no list can tell one from the other on the player's disk.
+    # Retiring a file there is therefore unsupported -- a withdrawn template file
+    # simply stays behind, which is the harmless direction.
+    if (Test-RelativePathPrefix $retiredPath $neverTouch) {
+        throw ("Retired path falls inside never_touch and would delete from the player's folder: " +
+            "$retiredPath (this bar covers template_exceptions too -- a withdrawn file there stays behind instead)")
+    }
+}
+
+if ($UpdateTemplatePaths) {
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $lines.Add('{')
+    $lines.Add('  "schema_version": 1,')
+    $lines.Add('  "never_touch": [')
+    for ($i = 0; $i -lt $neverTouch.Count; $i++) {
+        $comma = if ($i -lt $neverTouch.Count - 1) { ',' } else { '' }
+        $lines.Add("    `"$($neverTouch[$i])`"$comma")
+    }
+    $lines.Add('  ],')
+    $lines.Add('  "template_exceptions": [')
+    for ($i = 0; $i -lt $templateExceptions.Count; $i++) {
+        $comma = if ($i -lt $templateExceptions.Count - 1) { ',' } else { '' }
+        $lines.Add("    `"$($templateExceptions[$i])`"$comma")
+    }
+    $lines.Add('  ],')
+    $lines.Add('  "template_paths": [')
+    for ($i = 0; $i -lt $expectedTemplatePathArray.Count; $i++) {
+        $comma = if ($i -lt $expectedTemplatePathArray.Count - 1) { ',' } else { '' }
+        $lines.Add("    `"$($expectedTemplatePathArray[$i])`"$comma")
+    }
+    $lines.Add('  ],')
+    if ($retiredEntries.Count -eq 0) {
+        $lines.Add('  "retired_paths": []')
+    } else {
+        $lines.Add('  "retired_paths": [')
+        for ($i = 0; $i -lt $retiredEntries.Count; $i++) {
+            $comma = if ($i -lt $retiredEntries.Count - 1) { ',' } else { '' }
+            $lines.Add("    { `"path`": `"$([string]$retiredEntries[$i].path)`", `"removed_in`": `"$([string]$retiredEntries[$i].removed_in)`" }$comma")
+        }
+        $lines.Add('  ]')
+    }
+    $lines.Add('}')
+    # LF and no BOM, so the file reads identically whichever PowerShell wrote it.
+    [System.IO.File]::WriteAllText($templatePathsFile, ($lines -join "`n") + "`n", $utf8Strict)
+    Write-Host "Regenerated: $templatePathsRelative ($($expectedTemplatePathArray.Count) template paths)"
+    $templatePathsDoc = Read-Utf8Strict $templatePathsFile | ConvertFrom-Json
+}
+
+$declaredTemplatePaths = @($templatePathsDoc.template_paths)
+$missingFromManifest = @($expectedTemplatePathArray | Where-Object { $declaredTemplatePaths -cnotcontains $_ })
+$notShipped = @($declaredTemplatePaths | Where-Object { $expectedTemplatePathArray -cnotcontains $_ })
+if ($missingFromManifest.Count -gt 0 -or $notShipped.Count -gt 0) {
+    $detail = ''
+    if ($missingFromManifest.Count -gt 0) { $detail += " Missing: $($missingFromManifest -join ', ')." }
+    if ($notShipped.Count -gt 0) { $detail += " Not shipped: $($notShipped -join ', ')." }
+    throw ("$templatePathsRelative does not match the shipped tree.$detail Run " +
+        './scripts/verify-package.ps1 -UpdateTemplatePaths to regenerate; if a path disappeared, ' +
+        'add it to retired_paths by hand in the same change.')
+}
+if (($declaredTemplatePaths -join "`n") -cne ($expectedTemplatePathArray -join "`n")) {
+    throw "$templatePathsRelative lists the right paths in the wrong order. Run ./scripts/verify-package.ps1 -UpdateTemplatePaths to regenerate."
 }
 
 # Check local relative Markdown links. Web, mail, and anchor links are excluded.
