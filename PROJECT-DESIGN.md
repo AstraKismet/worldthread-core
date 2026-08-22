@@ -22,9 +22,11 @@ dist/worldthread-core/
 ├─ ADDING-RULEBOOKS.md
 ├─ LICENSE
 ├─ template.json
+├─ template-paths.json              # 升級用路徑分類（本體／玩家領域／已汰除）；由 verify-package 從檔案樹產生
 ├─ protocol/
 │  ├─ PLAYBOOK.md
 │  ├─ DATA-SCHEMA.md
+│  ├─ UPGRADE.md                    # 範本本體換版程序（玩家要求時才執行；不建可執行升級程式）
 │  ├─ RAG-PROTOCOL.md
 │  ├─ VOICE-PROTOCOL.md
 │  └─ adapters/
